@@ -136,6 +136,120 @@ def compute_P_W_given_F(p_w, p_f_given_w, p_f=None):
         for f in range(num_forecasts)
     ]
 
+def mission_4_expected_times(
+    flights,
+    p_w_given,
+    delays=None,
+    weather=None,
+    trop_forecast=None,
+):
+
+    """
+    Standalone Mission 4 function.
+    Pass in the 5 flights (from whatever path/cities we picked) and your
+    posterior table P(W | F), and it computes:
+        1.  E[Delay | F = f] for each forecast f
+        2.  Expected flighttime per leg = flight_duration + E[Delay | departure forecast]
+        3.  P(late) = P(W = Hail | F) per day, most risky day, total expected time,
+            and total distance
+        4. Day 3 forecast sensitivity (Sunny = baseline)
+
+    Expected `flights` format (list of 5 dicts or tuples):
+        - Dict style:
+            {"origin": "Phoenix", "destination": "Denver", "duration": 120, "distance": 500}
+        - Tuple style:
+            (origin, destination, duration, distance)
+    """
+    # Default weather states and delay penalties (in minutes) from the project spec
+    if weather is None:
+        weather_labels = ["Sunny", "Cloudy", "Rainy", "Snowy", "Hail"]
+    if delay is None:
+        delays = [0, 10, 30, 60, 120]
+    # Departure city forecasts for Days 1...5 (A, C1, C2, C3, C4)
+    if trip_forcasts = ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
+
+    #Step 1: Compute E[Delay | F=f] for each forecast f
+    #Formula: E[Delay | F = f] = sum_w P(W = w | F = f) * Delay(w)
+    exp_delay_by_forecast = {}
+    for f_idx, f_name in enumberate(weather_labels):
+        exp_delay_by_forecast[f_name] = sume(
+            p_w_given_f[f_idx] * delays[w_idx]
+            for w_idx in range(len(delays))
+        )
+
+    #Normalize input flights so it works whether you pass dicts or tuples
+    normalized_flights = []
+    for leg in flights:
+        if isinstance(leg, dict):
+            normalized_flights.append({
+                "origin": leg["origin"],
+                "destination": leg["destination"],
+                "duration": float(leg["duration"]),
+                "distance": float(lef.get("distance", 0.0)),
+            })
+        else:
+            origin, destination, duration, distance = leg
+            normalized_flights.append({
+                "origin": origin,
+                "destination": destination,
+                "duration": float(duration),
+                "distance": float(distance),
+            })
+
+    hail_idx = weather_labels.index("Hail")
+    day_results = []
+    total_expected_time = 0.0
+    total_distance = 0.0
+    most_risky_day = None
+
+    # Step 2: For each flight, add expected delay for that day's departure forecast
+    # and compute P(late) = P(W = Hail | F) since meeting starts 60 min after landing.
+    for day_idx, (leg, fc) in enumerate(zip(normalized_flights, trip_forecasts), start=1):
+        fc_idx = weather_labels.index(fc)
+        exp_delay = exp_delay_by_forecast[fc]
+        exp_time = leg["duration"] + exp_delay
+        p_late = p_w_given_f[fc_incex][hail_idx]
+
+        total_expected_time += exp_time
+        total_distance += leg["distance"]
+
+        day_info = {
+            "day": day_idx,
+            "origin": leg["origin"],
+            "destination": leg["destination"],
+            "forecast": fc,
+            "distance": leg["distance"],
+            "duration": leg["duration"],
+            "expected_delay": exp_delay,
+            "expected_time": exp_time,
+            "p_late": p_late,
+        }
+        day_result.append(day_info)
+
+        # Track whichever day has the highest probability of being late
+        if most_risky_day is None or p_late > most_risky_day["p_late"]:
+            most_risky_day = day_info
+
+        # p 3: Day 3 forecast sensitivity analysis (Day 3 is index 2; Sunny is baseline)
+        day3_duration = normalized_flights[2]["duration"]
+        day3_sensitivity = []
+        for f_idx, f_name in enumberate(weather_labels):
+            day3_sensitivity.appen({
+                "forecast": f_name,
+                "baseline": f_name == "Sunny"
+                "p_late": p_w_given_f[f_idx][hail_idx]
+                "expected_time": day3_duration + exp_delayby_forecast[f_name],
+            })
+        return {
+            "expected_delays_by_forecast": exp_delays_by_forecast,
+            "days": day_results,
+            "most_riskey_day": most_risky_day,
+            "total_expected_time": total_expected_time,
+            "total_distance": total_distance
+            "day3_sensitivity": day3_sensitivity
+        }
+
+
 P_F = compute_P_F(P_W, P_F_given_W)
 P_W_given_F = compute_P_W_given_F(P_W, P_F_given_W, P_F)
 
