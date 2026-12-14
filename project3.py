@@ -185,17 +185,17 @@ def mission_4_expected_times(
     """
     # Default weather states and delay penalties (in minutes) from the project spec
     if weather is None:
-        weather_labels = ["Sunny", "Cloudy", "Rainy", "Snowy", "Hail"]
-    if delay is None:
+        weather = ["Sunny", "Cloudy", "Rainy", "Snowy", "Hail"]
+    if delays is None:
         delays = [0, 10, 30, 60, 120]
     # Departure city forecasts for Days 1...5 (A, C1, C2, C3, C4)
     if trip_forecasts is None:
-        trip_forecasts== ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
+        trip_forecasts = ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
 
     #Step 1: Compute E[Delay | F=f] for each forecast f
     #Formula: E[Delay | F = f] = sum_w P(W = w | F = f) * Delay(w)
     exp_delay_by_forecast = calculate_expected_delays(
-        p_w_given, delays, weather_labels
+        p_w_given, delays, weather
     )
 
     #Normalize input flights so it works whether you pass dicts or tuples
@@ -206,7 +206,7 @@ def mission_4_expected_times(
                 "origin": leg["origin"],
                 "destination": leg["destination"],
                 "duration": float(leg["duration"]),
-                "distance": float(lef.get("distance", 0.0)),
+                "distance": float(leg.get("distance", 0.0)),
             })
         else:
             origin, destination, duration, distance = leg
@@ -217,7 +217,7 @@ def mission_4_expected_times(
                 "distance": float(distance),
             })
 
-    hail_idx = weather_labels.index("Hail")
+    hail_idx = weather.index("Hail")
     day_results = []
     total_expected_time = 0.0
     total_distance = 0.0
@@ -226,12 +226,12 @@ def mission_4_expected_times(
     # Step 2: For each flight, add expected delay for that day's departure forecast
     # and compute P(late) = P(W = Hail | F) since meeting starts 60 min after landing.
     for day_idx, (leg, fc) in enumerate(zip(normalized_flights, trip_forecasts), start=1):
-        fc_idx = weather_labels.index(fc)
+        fc_idx = weather.index(fc)
         exp_delay = exp_delay_by_forecast[fc]
         exp_time = calculate_expected_flight_time(
             leg["duration"], fc, exp_delay_by_forecast
         )
-        p_late = p_w_given_f[fc_incex][hail_idx]
+        p_late = p_w_given[fc_idx][hail_idx]
 
         total_expected_time += exp_time
         total_distance += leg["distance"]
@@ -247,7 +247,7 @@ def mission_4_expected_times(
             "expected_time": exp_time,
             "p_late": p_late,
         }
-        day_result.append(day_info)
+        day_results.append(day_info)
 
         # Track whichever day has the highest probability of being late
         if most_risky_day is None or p_late > most_risky_day["p_late"]:
@@ -256,15 +256,15 @@ def mission_4_expected_times(
         # p 3: Day 3 forecast sensitivity analysis (Day 3 is index 2; Sunny is baseline)
         day3_duration = normalized_flights[2]["duration"]
         day3_sensitivity = []
-        for f_idx, f_name in enumerate(weather_labels):
+        for f_idx, f_name in enumerate(weather):
             day3_sensitivity.append({
                 "forecast": f_name,
                 "baseline": f_name == "Sunny",
                 "p_late": p_w_given[f_idx][hail_idx],
-                "expected_time": day3_duration + exp_delayby_forecast[f_name],
+                "expected_time": day3_duration + exp_delay_by_forecast[f_name],
             })
         return {
-            "expected_delays_by_forecast": exp_delays_by_forecast,
+            "expected_delays_by_forecast": exp_delay_by_forecast,
             "days": day_results,
             "most_risky_day": most_risky_day,
             "total_expected_time": total_expected_time,
