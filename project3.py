@@ -164,7 +164,7 @@ def mission_4_expected_times(
     p_w_given,
     delays=None,
     weather=None,
-    trop_forecast=None,
+    trip_forecasts=None,
 ):
 
     """
@@ -189,11 +189,12 @@ def mission_4_expected_times(
     if delay is None:
         delays = [0, 10, 30, 60, 120]
     # Departure city forecasts for Days 1...5 (A, C1, C2, C3, C4)
-    if trip_forcasts = ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
+    if trip_forecasts is None:
+        trip_forecasts== ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
 
     #Step 1: Compute E[Delay | F=f] for each forecast f
     #Formula: E[Delay | F = f] = sum_w P(W = w | F = f) * Delay(w)
-     exp_delay_by_forecast = calculate_expected_delays(
+    exp_delay_by_forecast = calculate_expected_delays(
         p_w_given, delays, weather_labels
     )
 
@@ -255,19 +256,19 @@ def mission_4_expected_times(
         # p 3: Day 3 forecast sensitivity analysis (Day 3 is index 2; Sunny is baseline)
         day3_duration = normalized_flights[2]["duration"]
         day3_sensitivity = []
-        for f_idx, f_name in enumberate(weather_labels):
-            day3_sensitivity.appen({
+        for f_idx, f_name in enumerate(weather_labels):
+            day3_sensitivity.append({
                 "forecast": f_name,
-                "baseline": f_name == "Sunny"
-                "p_late": p_w_given_f[f_idx][hail_idx]
+                "baseline": f_name == "Sunny",
+                "p_late": p_w_given[f_idx][hail_idx],
                 "expected_time": day3_duration + exp_delayby_forecast[f_name],
             })
         return {
             "expected_delays_by_forecast": exp_delays_by_forecast,
             "days": day_results,
-            "most_riskey_day": most_risky_day,
+            "most_risky_day": most_risky_day,
             "total_expected_time": total_expected_time,
-            "total_distance": total_distance
+            "total_distance": total_distance,
             "day3_sensitivity": day3_sensitivity
         }
 
