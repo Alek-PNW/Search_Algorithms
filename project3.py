@@ -136,6 +136,29 @@ def compute_P_W_given_F(p_w, p_f_given_w, p_f=None):
         for f in range(num_forecasts)
     ]
 
+# Mission 3 - calculate the expected delay for each forecast
+def calculate_expected_delays(p_w_given_f, delays, weather):
+    expected_delays = {}
+
+    for f in range(len(weather)):
+        expected_delay = 0
+
+        # multiply each weather probability by its delay
+        for w in range(len(delays)):
+            probability = p_w_given_f[f][w]
+            expected_delay += probability * delays[w]
+
+        expected_delays[weather[f]] = expected_delay
+
+    return expected_delays
+
+
+# Mission 4 - calculate the expected time of a flight
+def calculate_expected_flight_time(duration, forecast, expected_delays):
+    expected_time = duration + expected_delays[forecast]
+
+    return expected_time
+
 def mission_4_expected_times(
     flights,
     p_w_given,
@@ -170,12 +193,9 @@ def mission_4_expected_times(
 
     #Step 1: Compute E[Delay | F=f] for each forecast f
     #Formula: E[Delay | F = f] = sum_w P(W = w | F = f) * Delay(w)
-    exp_delay_by_forecast = {}
-    for f_idx, f_name in enumberate(weather_labels):
-        exp_delay_by_forecast[f_name] = sume(
-            p_w_given_f[f_idx] * delays[w_idx]
-            for w_idx in range(len(delays))
-        )
+     exp_delay_by_forecast = calculate_expected_delays(
+        p_w_given, delays, weather_labels
+    )
 
     #Normalize input flights so it works whether you pass dicts or tuples
     normalized_flights = []
@@ -207,7 +227,9 @@ def mission_4_expected_times(
     for day_idx, (leg, fc) in enumerate(zip(normalized_flights, trip_forecasts), start=1):
         fc_idx = weather_labels.index(fc)
         exp_delay = exp_delay_by_forecast[fc]
-        exp_time = leg["duration"] + exp_delay
+        exp_time = calculate_expected_flight_time(
+            leg["duration"], fc, exp_delay_by_forecast
+        )
         p_late = p_w_given_f[fc_incex][hail_idx]
 
         total_expected_time += exp_time
