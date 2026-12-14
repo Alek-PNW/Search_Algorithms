@@ -35,12 +35,17 @@ class Graph:
         #graph constructor, initializes matrices to empty
         self.cities = cities
         self.n = len(cities)
-        # h[i][j] = straight-line distance between any two cities (positive)
+        # h[i][j] = flight time (minutes), dist[i][j] = distance
         self.h = [[0] * self.n for _ in range(self.n)]
+        self.dist = [[0.0] * self.n for _ in range(self.n)]
 
     def set_Time(self, u, v, value):
         self.h[u][v] = value
         self.h[v][u] = value
+
+    def set_Distance(self, u, v, value):
+        self.dist[u][v] = value
+        self.dist[v][u] = value
 
     def load_Time(self, filename):
         # loads data from csv file with helper function to get a (source, dest, heuristic) tuple
@@ -49,10 +54,11 @@ class Graph:
             d = self.cities.index(dest)
             valueTime = round(value * 0.24)
             self.set_Time(s, d, valueTime)
+            self.set_Distance(s, d, value)
 
     def neighbors(self, v):
         #return all neighbors of city v.
-        return [j for j in range(self.n) if self.g[v][j] is not None]
+        return [j for j in range(self.n) if self.h[v][j] > 0]
 
 def DFS5(graph, start=0, target=None, visited=None, path=None, times=None):
     """Depth-first search that simulates a path of NUM_FLIGHTS (5) flights
@@ -167,38 +173,17 @@ def mission_4_expected_times(
     trip_forecasts=None,
 ):
 
-    """
-    Standalone Mission 4 function.
-    Pass in the 5 flights (from whatever path/cities we picked) and your
-    posterior table P(W | F), and it computes:
-        1.  E[Delay | F = f] for each forecast f
-        2.  Expected flighttime per leg = flight_duration + E[Delay | departure forecast]
-        3.  P(late) = P(W = Hail | F) per day, most risky day, total expected time,
-            and total distance
-        4. Day 3 forecast sensitivity (Sunny = baseline)
+    """Compute expected times, late risk, and Day 3 forecast sensitivity."""
+    weather_labels = weather or ["Sunny", "Cloudy", "Rainy", "Snowy", "Hail"]
+    delays = delays or [0, 10, 30, 60, 120]
+    trip_forecasts = trip_forecasts or [
+        "Cloudy", "Hail", "Sunny", "Rainy", "Snowy"
+    ]
 
-    Expected `flights` format (list of 5 dicts or tuples):
-        - Dict style:
-            {"origin": "Phoenix", "destination": "Denver", "duration": 120, "distance": 500}
-        - Tuple style:
-            (origin, destination, duration, distance)
-    """
-    # Default weather states and delay penalties (in minutes) from the project spec
-    if weather is None:
-        weather_labels = ["Sunny", "Cloudy", "Rainy", "Snowy", "Hail"]
-    if delay is None:
-        delays = [0, 10, 30, 60, 120]
-    # Departure city forecasts for Days 1...5 (A, C1, C2, C3, C4)
-    if trip_forecasts is None:
-        trip_forecasts== ["Cloudy", "Hail", "Sunny", "Rainy", "Snowy"]
-
-    #Step 1: Compute E[Delay | F=f] for each forecast f
-    #Formula: E[Delay | F = f] = sum_w P(W = w | F = f) * Delay(w)
     exp_delay_by_forecast = calculate_expected_delays(
         p_w_given, delays, weather_labels
     )
 
-    #Normalize input flights so it works whether you pass dicts or tuples
     normalized_flights = []
     for leg in flights:
         if isinstance(leg, dict):
@@ -206,7 +191,7 @@ def mission_4_expected_times(
                 "origin": leg["origin"],
                 "destination": leg["destination"],
                 "duration": float(leg["duration"]),
-                "distance": float(lef.get("distance", 0.0)),
+                "distance": float(leg.get("distance", 0.0)),
             })
         else:
             origin, destination, duration, distance = leg
@@ -219,22 +204,25 @@ def mission_4_expected_times(
 
     hail_idx = weather_labels.index("Hail")
     day_results = []
+    accumulation = []
     total_expected_time = 0.0
+    total_scheduled_time = 0.0
     total_distance = 0.0
     most_risky_day = None
+    visited_cities = [normalized_flights[0]["origin"]] if normalized_flights else []
 
-    # Step 2: For each flight, add expected delay for that day's departure forecast
-    # and compute P(late) = P(W = Hail | F) since meeting starts 60 min after landing.
     for day_idx, (leg, fc) in enumerate(zip(normalized_flights, trip_forecasts), start=1):
         fc_idx = weather_labels.index(fc)
         exp_delay = exp_delay_by_forecast[fc]
         exp_time = calculate_expected_flight_time(
             leg["duration"], fc, exp_delay_by_forecast
         )
-        p_late = p_w_given_f[fc_incex][hail_idx]
+        p_late = p_w_given[fc_idx][hail_idx]
 
         total_expected_time += exp_time
+        total_scheduled_time += leg["duration"]
         total_distance += leg["distance"]
+        visited_cities.append(leg["destination"])
 
         day_info = {
             "day": day_idx,
@@ -247,34 +235,148 @@ def mission_4_expected_times(
             "expected_time": exp_time,
             "p_late": p_late,
         }
-        day_result.append(day_info)
+        day_results.append(day_info)
+        accumulation.append({
+            "day": day_idx,
+            "cities_so_far": list(visited_cities),
+            "cumulative_distance": total_distance,
+            "cumulative_scheduled_time": total_scheduled_time,
+            "cumulative_expected_time": total_expected_time,
+        })
 
-        # Track whichever day has the highest probability of being late
         if most_risky_day is None or p_late > most_risky_day["p_late"]:
             most_risky_day = day_info
 
-        # p 3: Day 3 forecast sensitivity analysis (Day 3 is index 2; Sunny is baseline)
-        day3_duration = normalized_flights[2]["duration"]
-        day3_sensitivity = []
-        for f_idx, f_name in enumerate(weather_labels):
-            day3_sensitivity.append({
-                "forecast": f_name,
-                "baseline": f_name == "Sunny",
-                "p_late": p_w_given[f_idx][hail_idx],
-                "expected_time": day3_duration + exp_delayby_forecast[f_name],
-            })
-        return {
-            "expected_delays_by_forecast": exp_delays_by_forecast,
-            "days": day_results,
-            "most_risky_day": most_risky_day,
-            "total_expected_time": total_expected_time,
-            "total_distance": total_distance,
-            "day3_sensitivity": day3_sensitivity
-        }
+    day3_duration = normalized_flights[2]["duration"]
+    day3_sensitivity = []
+    for f_idx, f_name in enumerate(weather_labels):
+        day3_sensitivity.append({
+            "forecast": f_name,
+            "baseline": f_name == "Sunny",
+            "p_late": p_w_given[f_idx][hail_idx],
+            "expected_delay": exp_delay_by_forecast[f_name],
+            "expected_time": day3_duration + exp_delay_by_forecast[f_name],
+        })
+
+    return {
+        "expected_delays_by_forecast": exp_delay_by_forecast,
+        "days": day_results,
+        "most_risky_day": most_risky_day,
+        "total_expected_time": total_expected_time,
+        "total_scheduled_time": total_scheduled_time,
+        "total_distance": total_distance,
+        "day3_sensitivity": day3_sensitivity,
+        "accumulation": accumulation,
+    }
 
 
 P_F = compute_P_F(P_W, P_F_given_W)
 P_W_given_F = compute_P_W_given_F(P_W, P_F_given_W, P_F)
+
+
+def build_trip_flights(graph, city_path, flight_times):
+    flights = []
+    for i in range(len(flight_times)):
+        origin = city_path[i]
+        destination = city_path[i + 1]
+        u = graph.cities.index(origin)
+        v = graph.cities.index(destination)
+        flights.append({
+            "origin": origin,
+            "destination": destination,
+            "duration": flight_times[i],
+            "distance": graph.dist[u][v],
+        })
+    return flights
+
+
+def run_simulation(start_city=0):
+    folder = Path(__file__).resolve().parent
+    g = Graph(CITIES)
+    g.load_Time(folder / "CS362_Project_Data(heuristics).csv")
+    result = DFS5(g, start=start_city)
+
+    if result is None:
+        print("No 5-flight path found.")
+        return
+
+    city_path, flight_times, total_time = result
+    labels = ["A", "C1", "C2", "C3", "C4", "C5"]
+    print("Trip Route:", " -> ".join(
+        f"{label}:{city}" for label, city in zip(labels, city_path)
+    ))
+    print("Flight times (min):", flight_times)
+    print("Total scheduled flight time:", total_time, "min")
+
+    flights = build_trip_flights(g, city_path, flight_times)
+    sim = mission_4_expected_times(
+        flights, P_W_given_F, delay, weather
+    )
+
+    print("\n3. Expected Delay E[Delay | F = f]:")
+    for forecast in weather:
+        expected_delay = sim["expected_delays_by_forecast"][forecast]
+        print(f"  E[Delay | F = {forecast:<6}] = {expected_delay:6.2f} min")
+
+    print("\n4. 5-Day Flight Expected Times & Late Risk:")
+    header = (
+        f"{'Day':<3} | {'Route':<30} | {'Forecast':<8} | "
+        f"{'Dist':>7} | {'Travel':>7} | {'E[Delay]':>8} | "
+        f"{'E[Time]':>8} | {'P(late)':>8}"
+    )
+    print(header)
+    print("-" * len(header))
+    for day in sim["days"]:
+        route = f"{day['origin']} -> {day['destination']}"
+        print(
+            f"{day['day']:<3} | {route:<30} | {day['forecast']:<8} | "
+            f"{day['distance']:7.2f} | {day['duration']:7.2f} | "
+            f"{day['expected_delay']:8.2f} | {day['expected_time']:8.2f} | "
+            f"{day['p_late']:8.6f}"
+        )
+
+    risky = sim["most_risky_day"]
+    print(
+        f"\nMost risky day: Day {risky['day']} "
+        f"({risky['origin']} -> {risky['destination']}, "
+        f"Forecast = {risky['forecast']}, P(late) = {risky['p_late']:.6f})"
+    )
+    print(f"Total distance: {sim['total_distance']:.2f}")
+    print(f"Total scheduled time: {sim['total_scheduled_time']:.2f} min")
+    print(f"Total expected flight time: {sim['total_expected_time']:.2f} min")
+
+    day3 = sim["days"][2]
+    print(f"\n5. Day 3 Forecast Sensitivity "
+          f"({day3['origin']} -> {day3['destination']}):")
+    header = (
+        f"{'Forecast':<18} | {'P(late)':>10} | "
+        f"{'E[Delay]':>10} | {'Expected Time':>13}"
+    )
+    print(header)
+    print("-" * len(header))
+    for row in sim["day3_sensitivity"]:
+        label = f"{row['forecast']} (baseline)" if row["baseline"] else row["forecast"]
+        print(
+            f"{label:<18} | {row['p_late']:10.6f} | "
+            f"{row['expected_delay']:10.2f} | {row['expected_time']:13.2f}"
+        )
+
+    print("\n6. Accumulated Cities, Distance, and Travel Time:")
+    header = (
+        f"{'Day':<3} | {'Cum. Dist':>9} | {'Cum. Travel':>11} | "
+        f"{'Cum. Exp Time':>13} | Cities"
+    )
+    print(header)
+    print("-" * len(header))
+    for accumulation in sim["accumulation"]:
+        cities = " -> ".join(accumulation["cities_so_far"])
+        print(
+            f"{accumulation['day']:<3} | "
+            f"{accumulation['cumulative_distance']:9.2f} | "
+            f"{accumulation['cumulative_scheduled_time']:11.2f} | "
+            f"{accumulation['cumulative_expected_time']:13.2f} | {cities}"
+        )
+
 
 if __name__ == "__main__":
     folder = Path(__file__).resolve().parent
@@ -303,3 +405,5 @@ if __name__ == "__main__":
         row = P_W_given_F[f_idx]
         row_str = " | ".join(f"{val:8.6f}" for val in row)
         print(f"{weather[f_idx]:<7} | {row_str} | {sum(row):8.6f}")
+
+    run_simulation()
