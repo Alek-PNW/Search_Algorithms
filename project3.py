@@ -247,15 +247,18 @@ def mission_4_expected_times(
         if most_risky_day is None or p_late > most_risky_day["p_late"]:
             most_risky_day = day_info
 
-    day3_duration = normalized_flights[2]["duration"]
+        day3_duration = normalized_flights[2]["duration"]
     day3_sensitivity = []
+
     for f_idx, f_name in enumerate(weather_labels):
         day3_sensitivity.append({
             "forecast": f_name,
             "baseline": f_name == "Sunny",
             "p_late": p_w_given[f_idx][hail_idx],
             "expected_delay": exp_delay_by_forecast[f_name],
-            "expected_time": day3_duration + exp_delay_by_forecast[f_name],
+            "expected_time": calculate_expected_flight_time(
+                day3_duration, f_name, exp_delay_by_forecast
+            ),
         })
 
     return {
@@ -360,6 +363,10 @@ def run_simulation(start_city=0):
             f"{label:<18} | {row['p_late']:10.6f} | "
             f"{row['expected_delay']:10.2f} | {row['expected_time']:13.2f}"
         )
+    # explain how changing the forecast affects the posterior
+    print("\nChanging the forecast changes the posterior probabilities of actual weather through Bayes' rule.")
+    print("A Sunny forecast has the lowest probability of actual Hail, while a Hail forecast has the highest.")
+    print("As the probability of severe weather increases, the expected delay and expected flight time increase across these five forecasts.")
 
     print("\n6. Accumulated Cities, Distance, and Travel Time:")
     header = (
